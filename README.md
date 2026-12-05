@@ -9,7 +9,7 @@ A small local graph for Obsidian's sidebar. It shows the active note in the cent
 - **Depth 1 or 2.** Second-degree notes are placed next to the neighbour that introduced them.
 - Hover a node to highlight its links and see its folder, link counts and how it relates to the centre. Hold Ctrl/Cmd for Page Preview.
 - Click a node to open it. Ctrl/Cmd-click or middle-click opens it in a new tab. Right-click opens the usual file menu. Clicking a note that doesn't exist yet creates it.
-- Drag to pan (2D) or orbit (3D). Scroll to zoom toward the cursor, with inertia. Double-click empty space to reset the view.
+- Drag to pan (2D) or orbit (3D). Right-drag or Shift-drag pans in both. Right-click without dragging opens the file menu. Scroll to zoom toward the cursor, with inertia. Double-click empty space to reset the view.
 - **Follow** mode re-centres on whatever note you open. **Pin** keeps the current centre. Back and forward buttons step through the centres you visited.
 - Filters: Outgoing, Backlinks, Unresolved, Daily notes, Attachments, Links between neighbours, All labels.
 - Below the graph, text lists of outgoing links and backlinks. These list every link, even when a hub note has more neighbours than the graph draws.

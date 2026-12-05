@@ -140,7 +140,7 @@ export class GraphRenderer {
 	private RM = prefersReducedMotion();
 	private mq: MediaQueryList | null = null;
 	private pointers = new Map<number, { x: number; y: number }>();
-	private down: { x: number; y: number; button: number; moved: boolean } | null = null;
+	private down: { x: number; y: number; button: number; moved: boolean; pan: boolean } | null = null;
 	private pinch = 0;
 	private dragging = false;
 	private destroyed = false;
@@ -582,7 +582,7 @@ export class GraphRenderer {
 			if (this.down) this.down.moved = true;
 			return;
 		}
-		this.down = { x: p.x, y: p.y, button: ev.button, moved: false };
+		this.down = { x: p.x, y: p.y, button: ev.button, moved: false, pan: ev.button === 2 || ev.shiftKey };
 	};
 
 	private onPointerMove = (ev: PointerEvent) => {
@@ -612,7 +612,7 @@ export class GraphRenderer {
 				const dx = p.x - prev.x;
 				const dy = p.y - prev.y;
 				const S = this.S;
-				if (S.mode === "2d") {
+				if (S.mode === "2d" || this.down.pan) {
 					S.ox += dx;
 					S.oy += dy;
 				} else {
@@ -641,6 +641,7 @@ export class GraphRenderer {
 		if (!n) return;
 		if (down.button === 0) this.cb.onOpen?.(n, ev, false);
 		else if (down.button === 1) this.cb.onOpen?.(n, ev, true);
+		else if (down.button === 2) this.cb.onContext?.(n, ev);
 	};
 
 	private onPointerCancel = (ev: PointerEvent) => {
@@ -658,9 +659,6 @@ export class GraphRenderer {
 
 	private onContextMenu = (ev: MouseEvent) => {
 		ev.preventDefault();
-		const p = this.local(ev);
-		const n = this.hitTest(p.x, p.y);
-		if (n) this.cb.onContext?.(n, ev);
 	};
 
 	private onDblClick = (ev: MouseEvent) => {

@@ -42,5 +42,23 @@ const idle = await page.evaluate(() => new Promise((res) => {
 	setTimeout(() => res(n), 1500);
 }));
 console.log("rAF calls in 1.5s after settle+wake:", idle);
+await page.goto(`${page_}?mode=3d`);
+await page.waitForTimeout(800);
+const drag = async (button, mods = []) => {
+	const before = await page.evaluate(() => ({ ...window.mg.S }));
+	const g = await page.locator("#graph").boundingBox();
+	const x = g.x + 30, y = g.y + 30;
+	for (const m of mods) await page.keyboard.down(m);
+	await page.mouse.move(x, y);
+	await page.mouse.down({ button });
+	await page.mouse.move(x + 60, y + 40, { steps: 6 });
+	await page.mouse.up({ button });
+	for (const m of mods) await page.keyboard.up(m);
+	const after = await page.evaluate(() => ({ ...window.mg.S }));
+	return { dOx: Math.round(after.ox - before.ox), dYaw: +(after.yaw - before.yaw).toFixed(2) };
+};
+console.log("3D left drag:", JSON.stringify(await drag("left")));
+console.log("3D right drag:", JSON.stringify(await drag("right")));
+console.log("3D shift+left drag:", JSON.stringify(await drag("left", ["Shift"])));
 await browser.close();
 console.log(errors.length ? "page errors:\n" + errors.join("\n") : "no page errors");
