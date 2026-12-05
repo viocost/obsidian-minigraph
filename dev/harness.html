@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mini Graph harness</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+	body { --background-primary: #1e1e1e; --background-secondary: #262626; --background-modifier-border: #363636; --background-modifier-hover: rgba(255,255,255,.06); --text-normal: #dadada; --text-muted: #b3b3b3; --text-faint: #7a7a7a; --interactive-accent: #8a5cf5; --text-on-accent: #fff; --color-purple: #a88bfa; --color-cyan: #4fc1b0; --color-orange: #f2b566; --font-interface: Inter, system-ui, sans-serif;
+		margin: 0; padding: 12px; background: var(--background-secondary); color: var(--text-normal); font: 13px var(--font-interface); }
+	body.theme-light { --background-primary: #ffffff; --background-secondary: #f6f6f6; --background-modifier-border: #e0e0e0; --background-modifier-hover: rgba(0,0,0,.05); --text-normal: #222; --text-muted: #5c5c5c; --text-faint: #999; --interactive-accent: #7c3aed; --color-purple: #7c3aed; --color-cyan: #0d9488; --color-orange: #d97706; }
+	.pane { width: 340px; height: 640px; }
+	.bar { display: flex; gap: 4px; flex-wrap: wrap; }
+	#status { color: var(--text-faint); font-size: 11px; min-height: 14px; }
+</style>
+</head>
+<body>
+<div class="pane mg-view">
+	<div class="bar">
+		<button data-act="mode">2D/3D</button><button data-act="depth">Depth</button><button data-act="lay">Split/Ring</button><button data-act="spin">Spin</button><button data-act="theme">Theme</button>
+	</div>
+	<div id="graph" class="mg-graph"></div>
+	<div id="status"></div>
+	<div id="list" class="mg-list"></div>
+</div>
+<script src="harness.js"></script>
+</body>
+</html>
