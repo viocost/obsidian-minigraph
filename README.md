@@ -15,6 +15,20 @@ A small local graph for Obsidian's sidebar. It shows the active note in the cent
 - Below the graph, text lists of outgoing links and backlinks. These list every link, even when a hub note has more neighbours than the graph draws.
 - Colours come from the theme (`--color-purple`, `--color-cyan`, `--color-orange`, `--text-*`), so light themes and custom themes work.
 
+## Installation
+
+Once the plugin is in the community directory: Settings → Community plugins → Browse → search for "Mini Graph" → Install → Enable.
+
+To install a build by hand, download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/viocost/obsidian-minigraph/releases/latest) into `<vault>/.obsidian/plugins/mini-graph/` and enable the plugin in Settings → Community plugins.
+
+## Settings
+
+Defaults for new panes (view, depth, layout, spin and its speed in degrees per second), default filters, how many neighbours are drawn, whether the link lists are shown, and how daily notes are recognised.
+
+## Privacy
+
+Mini Graph reads only your vault's link index, which Obsidian already keeps. It makes no network requests, collects no data and never modifies your notes. Its only stored data is its settings and per-pane state, which Obsidian keeps inside your vault.
+
 ## Commands
 
 - Open mini graph
@@ -43,3 +57,23 @@ npm run harness      # bundles dev/harness.ts
 # open dev/harness.html in a browser (query: ?mode=3d&depth=2&lay=ring&theme=light&labels=1&center=Obsidian.md)
 npm run screenshot   # headless Chromium screenshots into dev/shots (CHROMIUM=/path overrides /usr/bin/chromium)
 ```
+
+## Releasing
+
+1. Make sure `npm run build` and `npm test` pass.
+2. `npm version patch` (or `minor` / `major`). This bumps `package.json`, then `version-bump.mjs` copies the version into `manifest.json` and `versions.json`, and npm commits and tags it. The tag has no `v` prefix, as Obsidian requires.
+3. `git push --follow-tags`. The `Release` workflow checks the tag matches `manifest.json`, builds, and publishes a GitHub release with `main.js`, `manifest.json` and `styles.css` attached.
+
+To list the plugin in the community directory, open a PR to [obsidianmd/obsidian-releases](https://github.com/obsidianmd/obsidian-releases) adding this entry to the end of `community-plugins.json`:
+
+```json
+{
+  "id": "mini-graph",
+  "name": "Mini Graph",
+  "author": "Konstantin Y. Rybakov",
+  "description": "A small local graph of the active note in the sidebar: its links, backlinks and optionally the second hop, in 2D or 3D.",
+  "repo": "viocost/obsidian-minigraph"
+}
+```
+
+After it is merged, new versions only need a new release; no further PR is required.

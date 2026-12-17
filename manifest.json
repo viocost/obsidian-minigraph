@@ -1,9 +1,10 @@
 {
-  "id": "mini-graph",
-  "name": "Mini Graph",
-  "version": "0.1.0",
-  "minAppVersion": "1.4.0",
-  "description": "A small local graph of the active note in the sidebar: its links, backlinks and optionally the second hop, in 2D or 3D.",
-  "author": "Konstantin",
-  "isDesktopOnly": false
+	"id": "mini-graph",
+	"name": "Mini Graph",
+	"version": "0.1.0",
+	"minAppVersion": "1.4.0",
+	"description": "A small local graph of the active note in the sidebar: its links, backlinks and optionally the second hop, in 2D or 3D.",
+	"author": "Konstantin Y. Rybakov",
+	"isDesktopOnly": false,
+	"authorUrl": "https://github.com/viocost"
 }
