@@ -195,7 +195,7 @@ export class MiniGraphView extends ItemView {
 		if (!r) return;
 		const s = this.plugin.settings;
 		r.S.open = this.app.workspace.getActiveFile()?.path ?? "";
-		Object.assign(r.S, { mode: this.mode, depth: this.depth, lay: this.lay, labels: this.filters.labels, spin: this.spin });
+		Object.assign(r.S, { mode: this.mode, depth: this.depth, lay: this.lay, labels: this.filters.labels, spin: this.spin, spinSpeed: s.spinSpeed });
 		this.graph = this.center
 			? buildGraph(this.plugin.index, {
 					center: this.center,

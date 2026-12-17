@@ -15,6 +15,7 @@ export interface MiniGraphSettings {
 	dailyPattern: string;
 	showList: boolean;
 	spin: boolean;
+	spinSpeed: number;
 	opened: boolean;
 }
 
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: MiniGraphSettings = {
 	dailyPattern: "^\\d{4}-\\d{2}-\\d{2}$",
 	showList: true,
 	spin: true,
+	spinSpeed: 5,
 	opened: false,
 };
 
@@ -97,6 +99,29 @@ export class MiniGraphSettingTab extends PluginSettingTab {
 					s.spin = v;
 					await save();
 				}),
+			);
+		new Setting(containerEl)
+			.setName("Spin speed")
+			.setDesc("Rotation speed of the 3D view, in degrees per second.")
+			.addSlider((sl) =>
+				sl
+					.setLimits(1, 30, 1)
+					.setValue(s.spinSpeed)
+					.setDynamicTooltip()
+					.onChange(async (v) => {
+						s.spinSpeed = v;
+						await save();
+					}),
+			)
+			.addExtraButton((b) =>
+				b
+					.setIcon("rotate-ccw")
+					.setTooltip("Reset to default")
+					.onClick(async () => {
+						s.spinSpeed = DEFAULT_SETTINGS.spinSpeed;
+						await save();
+						this.display();
+					}),
 			);
 
 		new Setting(containerEl).setName("Default filters").setHeading();

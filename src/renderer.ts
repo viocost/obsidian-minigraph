@@ -11,6 +11,8 @@ export interface ViewState {
 	lay: Lay;
 	labels: boolean;
 	spin: boolean;
+	/** Spin rate in degrees per second. */
+	spinSpeed: number;
 	zoom: number;
 	zv: number;
 	zx: number;
@@ -135,6 +137,7 @@ export class GraphRenderer {
 	private H = 0;
 	private dpr = 1;
 	private raf = 0;
+	private lastTick = 0;
 	private col: Colors = FALLBACK;
 	private ro: ResizeObserver;
 	private RM = prefersReducedMotion();
@@ -154,6 +157,7 @@ export class GraphRenderer {
 			lay: "split",
 			labels: false,
 			spin: false,
+			spinSpeed: 5,
 			zoom: 1,
 			zv: 0,
 			zx: 0,
@@ -293,7 +297,12 @@ export class GraphRenderer {
 			S.zv *= 0.86;
 		} else S.zv = 0;
 		const spinning = S.mode === "3d" && S.spin && !this.RM && !this.dragging && !S.hover;
-		if (spinning) S.yaw += 0.004;
+		const now = performance.now();
+		if (spinning) {
+			const dt = this.lastTick ? Math.min((now - this.lastTick) / 1000, 0.1) : 0;
+			S.yaw += ((S.spinSpeed * Math.PI) / 180) * dt;
+			this.lastTick = now;
+		} else this.lastTick = 0;
 		return moved > 0.0002 || S.zv !== 0 || spinning;
 	}
 
