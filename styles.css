@@ -20,6 +20,7 @@
 	--mg-faint: var(--text-faint, #9d9d9d);
 	--mg-bg: var(--background-primary, #1c1c1c);
 	--mg-unresolved: var(--text-faint, #8a8a8a);
+	--mg-accent: var(--interactive-accent, #8a5cf5);
 }
 
 .mg-toolbar {
@@ -215,6 +216,79 @@
 
 .mg-dot-unresolved {
 	border: 1px dashed var(--mg-unresolved);
+}
+
+.mg-drag-chip {
+	position: absolute;
+	z-index: 3;
+	left: 50%;
+	bottom: 8px;
+	transform: translateX(-50%);
+	box-sizing: border-box;
+	max-width: calc(100% - 16px);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+	padding: 4px 12px;
+	border-radius: 999px;
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-size: var(--font-ui-smaller, 12px);
+	font-weight: 500;
+	box-shadow: var(--shadow-s);
+}
+
+.mg-drag-chip.is-blocked {
+	background: var(--background-secondary-alt, var(--background-secondary));
+	color: var(--text-muted);
+	box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+
+/* The hint pill takes the legend's place while a link is dragged. */
+.mg-linking .mg-legend,
+.mg-linking .mg-empty {
+	visibility: hidden;
+}
+
+.mg-name-prompt {
+	position: absolute;
+	z-index: 3;
+	box-sizing: border-box;
+	width: 252px;
+	max-width: calc(100% - 8px);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px;
+	border-radius: var(--radius-m, 8px);
+	background: var(--background-primary);
+	border: 1px solid var(--interactive-accent);
+	box-shadow: var(--shadow-s), 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+	font-size: var(--font-ui-small, 13px);
+}
+
+.mg-name-hint {
+	flex: 0 1 auto;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+
+.mg-name-prompt input.mg-name-input,
+.mg-name-prompt input.mg-name-input:focus {
+	flex: 1 1 0;
+	min-width: 0;
+	height: auto;
+	padding: 0;
+	background: transparent;
+	border: none;
+	outline: none;
+	box-shadow: none;
+	color: var(--text-normal);
+	font: inherit;
 }
 
 .mg-list {

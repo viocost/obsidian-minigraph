@@ -1,5 +1,6 @@
-import { ItemView, Keymap, Menu, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
-import { buildGraph, type Filters, type GNode, type Graph, type ListItem } from "./graph";
+import { ItemView, Keymap, Menu, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { basename, buildGraph, folderOf, type Filters, type GNode, type Graph, type ListItem } from "./graph";
+import { insertBacklink, newNoteContent, sanitizeName, uniqueNotePath } from "./backlinks";
 import type { Lay } from "./layout";
 import { GraphRenderer, type Mode } from "./renderer";
 import { FILTER_LABELS } from "./settings";
@@ -144,6 +145,7 @@ export class MiniGraphView extends ItemView {
 				onHover: (n, ev) => this.hoverLink(n, ev),
 				onOpen: (n, ev, tab) => this.openNode(n.id, n.exists, ev, tab),
 				onContext: (n, ev) => this.contextMenu(n.id, ev),
+				onDropLink: (source, target, x, y) => void this.dropLink(source, target, x, y),
 			},
 			{ mode: this.mode, depth: this.depth, lay: this.lay, labels: this.filters.labels, spin: this.spin },
 		);
@@ -312,6 +314,113 @@ export class MiniGraphView extends ItemView {
 				this.navigate(f.path);
 			}
 		}
+	}
+
+	private async dropLink(source: GNode, target: GNode | null, x: number, y: number) {
+		if (target) {
+			await this.addBacklinkTo(target.id, source.id);
+			return;
+		}
+		this.showNamingPrompt(source, x, y);
+	}
+
+	private async addBacklinkTo(targetId: string, sourceId: string) {
+		const file = this.app.vault.getAbstractFileByPath(targetId);
+		if (!(file instanceof TFile)) {
+			new Notice(`"${targetId}" doesn't exist yet. Click it to create it first.`);
+			return;
+		}
+		// Anything else (PDF, image, canvas) would be corrupted by a text edit.
+		if (file.extension.toLowerCase() !== "md") {
+			new Notice(`Can't add a link to "${file.name}": only notes can be edited.`);
+			return;
+		}
+		const resolve = (linkpath: string) => this.app.metadataCache.getFirstLinkpathDest(linkpath, file.path)?.path ?? null;
+		let changed = false;
+		try {
+			await this.app.vault.process(file, (content) => {
+				const next = insertBacklink(content, sourceId, resolve);
+				changed = next !== content;
+				return next;
+			});
+		} catch (e) {
+			this.reportError(`Couldn't add a link to "${file.basename}"`, e);
+			return;
+		}
+		// The graph refreshes once Obsidian has re-indexed the file ("resolved" event).
+		new Notice(changed ? `Linked "${file.basename}" to "${basename(sourceId)}".` : `"${file.basename}" already links to "${basename(sourceId)}".`);
+	}
+
+	private newNoteFolder(source: GNode): string {
+		return folderOf(source.exists ? source.id : this.center);
+	}
+
+	/** The existing note a typed name refers to, resolved the way Obsidian resolves links. */
+	private findNote(raw: string, source: GNode): TFile | null {
+		const name = raw.trim();
+		if (!name) return null;
+		for (const linkpath of [name, sanitizeName(name)]) {
+			const file = this.app.metadataCache.getFirstLinkpathDest(linkpath, source.id);
+			if (file && file.extension.toLowerCase() === "md" && file.path !== source.id) return file;
+		}
+		return null;
+	}
+
+	private showNamingPrompt(source: GNode, x: number, y: number) {
+		this.graphEl.querySelector(".mg-name-prompt")?.remove();
+		const folder = this.newNoteFolder(source);
+		const prompt = this.graphEl.createDiv("mg-name-prompt");
+		prompt.style.left = Math.max(4, Math.min(this.graphEl.clientWidth - 260, x)) + "px";
+		prompt.style.top = Math.max(4, Math.min(this.graphEl.clientHeight - 44, y)) + "px";
+		const hint = prompt.createSpan({ cls: "mg-name-hint" });
+		const input = prompt.createEl("input", { cls: "mg-name-input", attr: { placeholder: "New or existing note…", "aria-label": "New or existing note name" } });
+		const updateHint = () => {
+			const existing = this.findNote(input.value, source);
+			hint.setText(existing ? "Link:" : folder ? `${folder}/` : "");
+			hint.title = existing ? existing.path : "";
+		};
+		updateHint();
+		let done = false;
+		const finish = (raw: string) => {
+			if (done) return;
+			done = true;
+			prompt.remove();
+			if (raw.trim()) void this.createOrLink(source, raw);
+		};
+		input.addEventListener("input", updateHint);
+		input.addEventListener("keydown", (ev) => {
+			if (ev.isComposing) return;
+			if (ev.key === "Enter") finish(input.value);
+			else if (ev.key === "Escape") finish("");
+		});
+		// Clicking elsewhere cancels; switching to another window keeps the prompt.
+		input.addEventListener("blur", () => {
+			if (input.ownerDocument.hasFocus()) finish("");
+		});
+		input.focus();
+	}
+
+	private async createOrLink(source: GNode, raw: string) {
+		const existing = this.findNote(raw, source);
+		if (existing) {
+			await this.addBacklinkTo(existing.path, source.id);
+			return;
+		}
+		const path = uniqueNotePath(this.newNoteFolder(source), raw, (p) => !!this.app.vault.getAbstractFileByPath(p));
+		try {
+			await this.app.vault.create(path, newNoteContent(source.id));
+		} catch (e) {
+			this.reportError(`Couldn't create "${path}"`, e);
+			return;
+		}
+		this.plugin.rebuildIndex();
+		await this.app.workspace.openLinkText(path, this.center, false);
+		this.navigate(path);
+	}
+
+	private reportError(message: string, e: unknown) {
+		console.error("Mini Graph:", e);
+		new Notice(`${message}: ${e instanceof Error ? e.message : String(e)}`);
 	}
 
 	private contextMenu(id: string, ev: MouseEvent) {

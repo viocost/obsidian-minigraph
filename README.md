@@ -9,7 +9,8 @@ A small local graph for Obsidian's sidebar. It shows the active note in the cent
 - **Depth 1 or 2.** Second-degree notes are placed next to the neighbour that introduced them.
 - Hover a node to highlight its links and see its folder, link counts and how it relates to the centre. Hold Ctrl/Cmd for Page Preview.
 - Click a node to open it. Ctrl/Cmd-click or middle-click opens it in a new tab. Right-click opens the usual file menu. Clicking a note that doesn't exist yet creates it.
-- Drag to pan (2D) or orbit (3D). Right-drag or Shift-drag pans in both. Right-click without dragging opens the file menu. Scroll to zoom toward the cursor, with inertia. Double-click empty space to reset the view.
+- Drag to pan (2D) or orbit (3D). Right-drag, or Shift-drag from empty space, pans in both. Right-click without dragging opens the file menu. Scroll to zoom toward the cursor, with inertia. Double-click empty space to reset the view.
+- **Shift-drag from a node** to link it. Drop on another note to add a link to the dragged note under that note's `# Backlinks` heading (created if missing). Drop on empty space and type a name: an existing note gets the link, otherwise a new note is created with it. Escape or clicking elsewhere cancels.
 - **Follow** mode re-centres on whatever note you open. **Pin** keeps the current centre. Back and forward buttons step through the centres you visited.
 - Filters: Outgoing, Backlinks, Unresolved, Daily notes, Attachments, Links between neighbours, All labels.
 - Below the graph, text lists of outgoing links and backlinks. These list every link, even when a hub note has more neighbours than the graph draws.
@@ -27,7 +28,7 @@ Defaults for new panes (view, depth, layout, spin and its speed in degrees per s
 
 ## Privacy
 
-Mini Graph reads only your vault's link index, which Obsidian already keeps. It makes no network requests, collects no data and never modifies your notes. Its only stored data is its settings and per-pane state, which Obsidian keeps inside your vault.
+Mini Graph draws from your vault's link index, which Obsidian already keeps. It makes no network requests and collects no data. It changes your vault only when you ask it to: Shift-dragging a link adds a backlink to a note or creates one, and clicking a note that doesn't exist yet creates it. Its only stored data is its settings and per-pane state, which Obsidian keeps inside your vault.
 
 ## Commands
 
@@ -42,7 +43,8 @@ Mini Graph reads only your vault's link index, which Obsidian already keeps. It 
 npm install
 npm run dev        # watch build to main.js
 npm run build      # typecheck + production build
-npm test           # vitest: graph building and layout
+npm test           # vitest: graph building, layout and backlinks
+npm run test:drag  # drag gestures in headless Chromium
 npm run link -- "/path/to/vault"   # symlink main.js, manifest.json, styles.css into the vault
 ```
 

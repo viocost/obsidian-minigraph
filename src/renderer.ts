@@ -1,4 +1,5 @@
 import type { GNode, GEdge, Graph } from "./graph";
+import { isAttachmentPath } from "./graph";
 import { computeLayout, seedPositions, stepPositions, type Lay, type Pos, type Target } from "./layout";
 
 export type Mode = "2d" | "3d";
@@ -38,6 +39,7 @@ export interface Colors {
 	faint: string;
 	halo: string;
 	unresolved: string;
+	accent: string;
 	font: string;
 }
 
@@ -45,6 +47,8 @@ export interface RendererCallbacks {
 	onHover?: (node: GNode | null, ev: MouseEvent | null) => void;
 	onOpen?: (node: GNode, ev: MouseEvent, newTab: boolean) => void;
 	onContext?: (node: GNode, ev: MouseEvent) => void;
+	/** A link dragged from `source` was dropped on `target` (null = empty space) at local (x, y). */
+	onDropLink?: (source: GNode, target: GNode | null, x: number, y: number) => void;
 }
 
 const FALLBACK: Colors = {
@@ -60,6 +64,7 @@ const FALLBACK: Colors = {
 	faint: "#9d9d9d",
 	halo: "#1d1d20",
 	unresolved: "#8a8a8a",
+	accent: "#8a5cf5",
 	font: "Inter,system-ui,sans-serif",
 };
 
@@ -76,6 +81,7 @@ const VARS: Record<Exclude<keyof Colors, "font">, string> = {
 	faint: "--mg-faint",
 	halo: "--mg-bg",
 	unresolved: "--mg-unresolved",
+	accent: "--mg-accent",
 };
 
 export function readColors(el: HTMLElement): Colors {
@@ -147,6 +153,10 @@ export class GraphRenderer {
 	private pinch = 0;
 	private dragging = false;
 	private destroyed = false;
+	private downNode: GNode | null = null;
+	private linkDrag: { source: GNode; x: number; y: number } | null = null;
+	private dropTarget: GNode | null = null;
+	private chip: HTMLDivElement;
 
 	constructor(private container: HTMLElement, private cb: RendererCallbacks = {}, init: Partial<ViewState> = {}) {
 		this.S = {
@@ -176,7 +186,10 @@ export class GraphRenderer {
 		this.tooltip = doc.createElement("div");
 		this.tooltip.className = "mg-tooltip";
 		this.tooltip.style.display = "none";
-		container.append(this.canvas, this.tooltip);
+		this.chip = doc.createElement("div");
+		this.chip.className = "mg-drag-chip";
+		this.chip.style.display = "none";
+		container.append(this.canvas, this.tooltip, this.chip);
 		this.ctx = this.canvas.getContext("2d")!;
 		this.refreshColors();
 
@@ -212,6 +225,7 @@ export class GraphRenderer {
 		this.mq?.removeEventListener("change", this.onMotionPref);
 		this.canvas.remove();
 		this.tooltip.remove();
+		this.chip.remove();
 	}
 
 	refreshColors(): void {
@@ -376,6 +390,9 @@ export class GraphRenderer {
 			if (e.b === h) hf.add(e.a);
 		}
 
+		const drag = this.linkDrag;
+		const inDrag = (n: GNode) => n.id === drag?.source.id || n.id === this.dropTarget?.id;
+
 		for (const e of g.edges) {
 			const A = G.get(e.a)!;
 			const B = G.get(e.b)!;
@@ -385,6 +402,7 @@ export class GraphRenderer {
 			al *= Math.min(this.fade(A), this.fade(B));
 			const inc = !!hf && (e.a === h || e.b === h);
 			if (hf) al = inc ? 1 : 0.07;
+			if (drag) al *= 0.25;
 			ctx.globalAlpha = al;
 			ctx.strokeStyle = ctx.fillStyle = this.edgeColor(e);
 			ctx.lineWidth = inc ? 2 : e.kind === "side" ? 1 : 1.3;
@@ -396,11 +414,22 @@ export class GraphRenderer {
 			if (e.both) this.arrow(dB, A);
 		}
 
+		ctx.globalAlpha = 1;
+		if (drag) this.drawLinkDrag(drag);
+
 		const ns = [...G.values()].sort((a, b) => this.D.get(b.id)!.z - this.D.get(a.id)!.z);
 		for (const n of ns) {
 			const d = this.D.get(n.id)!;
 			const r = this.rad(n);
-			ctx.globalAlpha = (hf && !hf.has(n.id) ? 0.22 : 1) * this.fade(n);
+			if (drag && !inDrag(n)) {
+				// Opaque base, so edges don't show through dimmed nodes.
+				ctx.globalAlpha = 1;
+				ctx.fillStyle = col.halo;
+				ctx.beginPath();
+				ctx.arc(d.sx, d.sy, r, 0, 7);
+				ctx.fill();
+			}
+			ctx.globalAlpha = drag ? (inDrag(n) ? 1 : 0.55 * this.fade(n)) : (hf && !hf.has(n.id) ? 0.22 : 1) * this.fade(n);
 			if (n.lvl === 0) {
 				const a = ctx.globalAlpha;
 				ctx.globalAlpha = a * 0.22;
@@ -432,11 +461,11 @@ export class GraphRenderer {
 		ctx.lineJoin = "round";
 		for (const n of ns) {
 			const d = this.D.get(n.id)!;
-			const show = n.lvl <= 1 || S.labels || (hf && hf.has(n.id));
+			const show = n.lvl <= 1 || S.labels || inDrag(n) || (hf && hf.has(n.id));
 			if (!show) continue;
-			if (S.mode === "3d" && n.lvl && d.s < (S.depth === 2 ? 0.9 : 0.82) && n.id !== h && !(hf && hf.has(n.id))) continue;
-			const r = this.rad(n);
-			const full = n.id === h || n.lvl === 0;
+			if (S.mode === "3d" && n.lvl && d.s < (S.depth === 2 ? 0.9 : 0.82) && n.id !== h && !inDrag(n) && !(hf && hf.has(n.id))) continue;
+			const r = this.rad(n) + (inDrag(n) ? 6 : 0);
+			const full = n.id === h || n.lvl === 0 || inDrag(n);
 			const max = n.lvl === 2 ? 14 : 18;
 			let txt = full || n.label.length <= max ? n.label : n.label.slice(0, max - 1) + "…";
 			ctx.font = (n.lvl === 0 ? "600 12px " : "11px ") + col.font;
@@ -462,14 +491,88 @@ export class GraphRenderer {
 				x = d.sx;
 				y = d.sy + r + 10;
 			} else txt = t2;
-			ctx.globalAlpha = (hf && !hf.has(n.id) ? 0.2 : 1) * this.fade(n);
+			ctx.globalAlpha = drag ? (inDrag(n) ? 1 : 0.5 * this.fade(n)) : (hf && !hf.has(n.id) ? 0.2 : 1) * this.fade(n);
 			ctx.lineWidth = 3.5;
 			ctx.strokeStyle = col.halo;
 			ctx.strokeText(txt, x, y);
-			ctx.fillStyle = n.lvl === 0 || n.id === h ? col.text : n.lvl === 2 ? col.faint : col.muted;
+			ctx.fillStyle = n.lvl === 0 || n.id === h || inDrag(n) ? col.text : n.lvl === 2 ? col.faint : col.muted;
 			ctx.fillText(txt, x, y);
 		}
 		ctx.globalAlpha = 1;
+	}
+
+	/** What dropping the dragged link right now would do. */
+	private dropState(source: GNode): "new" | "self" | "add" | "linked" | "missing" | "file" {
+		const t = this.dropTarget;
+		if (!t) return "new";
+		if (t.id === source.id) return "self";
+		if (!t.exists) return "missing";
+		if (isAttachmentPath(t.id)) return "file";
+		const linked = this.graph?.edges.some((e) => (e.a === t.id && e.b === source.id) || (e.both && e.a === source.id && e.b === t.id));
+		return linked ? "linked" : "add";
+	}
+
+	/** The link being dragged. The arrow sits at the source because the dropped-on note will link to it. */
+	private drawLinkDrag({ source, x, y }: { source: GNode; x: number; y: number }) {
+		const { ctx, col } = this;
+		const a = this.D.get(source.id);
+		if (!a) return;
+		const state = this.dropState(source);
+		const color = state === "add" || state === "new" || state === "self" ? col.accent : col.unresolved;
+		const ar = this.rad(source);
+		const halo = (cx: number, cy: number, r: number) => {
+			ctx.fillStyle = ctx.strokeStyle = color;
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			ctx.arc(cx, cy, r, 0, 7);
+			ctx.globalAlpha = 0.2;
+			ctx.fill();
+			ctx.globalAlpha = 1;
+			ctx.stroke();
+		};
+		halo(a.sx, a.sy, ar + 4);
+		if (state === "self") return;
+
+		const t = this.dropTarget && this.D.get(this.dropTarget.id);
+		const ex = t ? t.sx : x;
+		const ey = t ? t.sy : y;
+		const er = t ? this.rad(this.dropTarget!) + 6 : 7;
+		const dx = ex - a.sx;
+		const dy = ey - a.sy;
+		const len = Math.hypot(dx, dy);
+		if (len > ar + er + 14) {
+			const from = Math.atan2(dy, dx);
+			const tipX = a.sx + Math.cos(from) * (ar + 6);
+			const tipY = a.sy + Math.sin(from) * (ar + 6);
+			ctx.strokeStyle = ctx.fillStyle = color;
+			ctx.lineCap = "round";
+			ctx.beginPath();
+			ctx.moveTo(tipX + Math.cos(from) * 6, tipY + Math.sin(from) * 6);
+			ctx.lineTo(ex - Math.cos(from) * er, ey - Math.sin(from) * er);
+			ctx.globalAlpha = 0.2;
+			ctx.lineWidth = 7;
+			ctx.stroke();
+			ctx.globalAlpha = 1;
+			ctx.lineWidth = 2;
+			ctx.stroke();
+			ctx.lineCap = "butt";
+			ctx.beginPath();
+			ctx.moveTo(tipX, tipY);
+			ctx.lineTo(tipX + Math.cos(from + 0.45) * 10, tipY + Math.sin(from + 0.45) * 10);
+			ctx.lineTo(tipX + Math.cos(from - 0.45) * 10, tipY + Math.sin(from - 0.45) * 10);
+			ctx.closePath();
+			ctx.fill();
+		}
+		halo(ex, ey, er);
+		if (!t) {
+			// A "+" node under the cursor: dropping here makes a new note.
+			ctx.beginPath();
+			ctx.moveTo(ex - 3, ey);
+			ctx.lineTo(ex + 3, ey);
+			ctx.moveTo(ex, ey - 3);
+			ctx.lineTo(ex, ey + 3);
+			ctx.stroke();
+		}
 	}
 
 	private ringAt(d: Drawn, r: number) {
@@ -589,8 +692,12 @@ export class GraphRenderer {
 			const [a, b] = [...this.pointers.values()];
 			this.pinch = Math.hypot(a.x - b.x, a.y - b.y);
 			if (this.down) this.down.moved = true;
+			this.downNode = null;
+			this.endLinkDrag();
 			return;
 		}
+		// Shift-drag from a node draws a link; from empty space it pans.
+		this.downNode = ev.button === 0 && ev.shiftKey ? this.hitTest(p.x, p.y) : null;
 		this.down = { x: p.x, y: p.y, button: ev.button, moved: false, pan: ev.button === 2 || ev.shiftKey };
 	};
 
@@ -612,6 +719,26 @@ export class GraphRenderer {
 		}
 		if (prev && this.down) {
 			this.pointers.set(ev.pointerId, p);
+			if (this.linkDrag) {
+				this.linkDrag.x = p.x;
+				this.linkDrag.y = p.y;
+				this.dropTarget = this.hitTest(p.x, p.y);
+				this.updateChip();
+				this.wake();
+				return;
+			}
+			if (this.downNode && !this.down.moved && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 4) {
+				this.linkDrag = { source: this.downNode, x: p.x, y: p.y };
+				this.down.moved = true;
+				this.dragging = true;
+				this.setHover(null, null);
+				this.canvas.style.cursor = "grabbing";
+				this.container.classList.add("mg-linking");
+				this.dropTarget = this.hitTest(p.x, p.y);
+				this.updateChip();
+				this.wake();
+				return;
+			}
 			if (!this.down.moved && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 4) {
 				this.down.moved = true;
 				this.dragging = true;
@@ -642,8 +769,17 @@ export class GraphRenderer {
 		this.canvas.releasePointerCapture?.(ev.pointerId);
 		if (this.pointers.size > 0) return;
 		this.down = null;
+		this.downNode = null;
 		this.dragging = false;
 		this.pinch = 0;
+		if (this.linkDrag) {
+			const { source } = this.linkDrag;
+			const p = this.local(ev);
+			const target = this.hitTest(p.x, p.y);
+			this.endLinkDrag();
+			if (target?.id !== source.id) this.cb.onDropLink?.(source, target ?? null, p.x, p.y);
+			return this.wake();
+		}
 		if (!down || down.moved) return this.wake();
 		const p = this.local(ev);
 		const n = this.hitTest(p.x, p.y);
@@ -657,10 +793,39 @@ export class GraphRenderer {
 		this.pointers.delete(ev.pointerId);
 		if (this.pointers.size) return;
 		this.down = null;
+		this.downNode = null;
 		this.dragging = false;
 		this.pinch = 0;
+		this.endLinkDrag();
 		this.wake();
 	};
+
+	private updateChip() {
+		if (!this.linkDrag) return;
+		const { source } = this.linkDrag;
+		const state = this.dropState(source);
+		const from = source.label;
+		const to = this.dropTarget?.label ?? "";
+		const text = {
+			new: `New or existing note → ${from}`,
+			self: `Drag to a note or empty space`,
+			add: `${to} → ${from}`,
+			linked: `${to} already links to ${from}`,
+			missing: `${to} doesn't exist yet`,
+			file: `${to} isn't a note`,
+		}[state];
+		if (this.chip.textContent !== text) this.chip.textContent = text;
+		this.chip.classList.toggle("is-blocked", state === "linked" || state === "missing" || state === "file");
+		this.chip.style.display = "";
+	}
+
+	private endLinkDrag() {
+		this.linkDrag = null;
+		this.dropTarget = null;
+		this.chip.style.display = "none";
+		this.container.classList.remove("mg-linking");
+		this.canvas.style.cursor = "";
+	}
 
 	private onPointerLeave = (ev: PointerEvent) => {
 		if (!this.down) this.setHover(null, ev);

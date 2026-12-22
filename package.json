@@ -8,6 +8,7 @@
     "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:drag": "node dev/drag-check.mjs",
     "harness": "node dev/build-harness.mjs",
     "screenshot": "node dev/screenshot.mjs",
     "link": "node scripts/link.mjs",

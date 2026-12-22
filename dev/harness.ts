@@ -18,6 +18,7 @@ const r = new GraphRenderer(
 			if (n.exists) go(n.id);
 		},
 		onHover: (n) => (document.getElementById("status")!.textContent = n ? n.id : ""),
+		onDropLink: (source, target) => (document.getElementById("status")!.textContent = `dropped [[${source.label}]] on ${target ? target.id : "empty space (new note)"}`),
 	},
 	{
 		mode: (q.get("mode") as Mode) ?? "2d",
