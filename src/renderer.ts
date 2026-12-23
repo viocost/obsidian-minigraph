@@ -1,6 +1,6 @@
 import type { GNode, GEdge, Graph } from "./graph";
 import { isAttachmentPath } from "./graph";
-import { computeLayout, seedPositions, stepPositions, type Lay, type Pos, type Target } from "./layout";
+import { MAX_NAMED_ORPHANS, computeLayout, seedPositions, stepPositions, type Lay, type Pos, type Target } from "./layout";
 
 export type Mode = "2d" | "3d";
 
@@ -31,6 +31,7 @@ export interface Colors {
 	back: string;
 	mutual: string;
 	far: string;
+	orphan: string;
 	side: string;
 	center: string;
 	ring: string;
@@ -56,6 +57,7 @@ const FALLBACK: Colors = {
 	back: "#4fc1b0",
 	mutual: "#f2b566",
 	far: "#8d8d8d",
+	orphan: "#e879a6",
 	side: "#5c5c5c",
 	center: "#f4f2ff",
 	ring: "#ffffff",
@@ -73,6 +75,7 @@ const VARS: Record<Exclude<keyof Colors, "font">, string> = {
 	back: "--mg-back",
 	mutual: "--mg-mutual",
 	far: "--mg-far",
+	orphan: "--mg-orphan",
 	side: "--mg-side",
 	center: "--mg-center",
 	ring: "--mg-ring",
@@ -113,6 +116,8 @@ export function relationText(n: GNode, nodes: Map<string, GNode>): string {
 			return "Links to this note (backlink)";
 		case "mutual":
 			return "Linked both ways";
+		case "orphan":
+			return "Orphan: no links to other notes";
 		default: {
 			const p = n.par ? nodes.get(n.par) : undefined;
 			return `2 hops, via ${p ? p.label : "?"}`;
@@ -450,7 +455,7 @@ export class GraphRenderer {
 				ctx.stroke();
 				ctx.setLineDash([]);
 			} else {
-				ctx.fillStyle = n.lvl === 0 ? col.center : col[n.rel as "out" | "back" | "mutual" | "far"];
+				ctx.fillStyle = n.lvl === 0 ? col.center : col[n.rel as "out" | "back" | "mutual" | "far" | "orphan"];
 				ctx.fill();
 			}
 			if (n.id === S.open && n.lvl) this.ringAt(d, r + 3);
@@ -459,9 +464,10 @@ export class GraphRenderer {
 
 		ctx.textBaseline = "middle";
 		ctx.lineJoin = "round";
+		const nameOrphans = ns.filter((n) => n.rel === "orphan").length <= MAX_NAMED_ORPHANS;
 		for (const n of ns) {
 			const d = this.D.get(n.id)!;
-			const show = n.lvl <= 1 || S.labels || inDrag(n) || (hf && hf.has(n.id));
+			const show = n.lvl <= 1 || S.labels || inDrag(n) || (n.rel === "orphan" && nameOrphans) || (hf && hf.has(n.id));
 			if (!show) continue;
 			if (S.mode === "3d" && n.lvl && d.s < (S.depth === 2 ? 0.9 : 0.82) && n.id !== h && !inDrag(n) && !(hf && hf.has(n.id))) continue;
 			const r = this.rad(n) + (inDrag(n) ? 6 : 0);
@@ -488,7 +494,8 @@ export class GraphRenderer {
 			while (t2.length > 4 && ctx.measureText(t2).width > room) t2 = t2.slice(0, -2) + "…";
 			if (ctx.measureText(t2).width > room) {
 				ctx.textAlign = "center";
-				x = d.sx;
+				const half = ctx.measureText(txt).width / 2 + 4;
+				x = Math.max(half, Math.min(W - half, d.sx));
 				y = d.sy + r + 10;
 			} else txt = t2;
 			ctx.globalAlpha = drag ? (inDrag(n) ? 1 : 0.5 * this.fade(n)) : (hf && !hf.has(n.id) ? 0.2 : 1) * this.fade(n);

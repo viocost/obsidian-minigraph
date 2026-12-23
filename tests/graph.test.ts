@@ -126,3 +126,38 @@ describe("makeDailyMatcher", () => {
 		expect(makeDailyMatcher("", "(")("2024.md")).toBe(false);
 	});
 });
+
+describe("orphans", () => {
+	const res = links({ "C.md": ["A.md"], "A.md": [], "Alone.md": [], "Pic.md": ["img.png"], "Self.md": ["Self.md"], "Broken.md": [], "2024-01-05.md": [] });
+	const idx = new LinkIndex(res, links({ "Broken.md": ["Ghost"] }));
+	const notes = Object.keys(res);
+	const build = (o: Parameters<typeof opts>[0] = {}) => buildGraph(idx, opts({ orphansFrom: notes, ...o }));
+
+	it("are off unless asked for", () => {
+		const g = buildGraph(idx, opts());
+		expect(g.orphans).toBeNull();
+		expect([...g.nodes.keys()]).toEqual(["C.md", "A.md"]);
+	});
+
+	it("are notes without links to or from other existing notes", () => {
+		const g = build();
+		expect(g.orphans!.map((n) => n.id)).toEqual(["2024-01-05.md", "Alone.md", "Broken.md", "Pic.md", "Self.md"]);
+		expect(g.nodes.get("Alone.md")).toMatchObject({ rel: "orphan", lvl: 2 });
+	});
+
+	it("respect the daily notes filter", () => {
+		expect(build({ f: { daily: false } }).orphans!.map((n) => n.id)).not.toContain("2024-01-05.md");
+	});
+
+	it("are capped in the graph but all listed", () => {
+		const g = build({ maxL2: 2 });
+		expect(g.orphans).toHaveLength(5);
+		expect(g.hiddenOrphans).toBe(3);
+	});
+
+	it("keep the centre a centre when it is an orphan itself", () => {
+		const g = build({ center: "Alone.md" });
+		expect(g.nodes.get("Alone.md")!.rel).toBe("center");
+		expect(g.orphans!.map((n) => n.id)).toContain("Alone.md");
+	});
+});

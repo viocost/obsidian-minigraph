@@ -105,3 +105,17 @@ describe("positions", () => {
 		expect(stepPositions(T, P, 1)).toBeLessThan(1e-6);
 	});
 });
+
+describe("orphan ring", () => {
+	it("places orphans outside the linked notes, apart from each other", () => {
+		const nodes = [
+			{ id: "C", lvl: 0, rel: "center" as const },
+			{ id: "A", lvl: 1, rel: "out" as const },
+			...Array.from({ length: 45 }, (_, i) => ({ id: `o${i}`, lvl: 2, rel: "orphan" as const })),
+		];
+		const T = computeLayout(nodes, 1, "split");
+		const pts = nodes.slice(2).map((n) => T.get(n.id)!.t2);
+		for (const p of pts) expect(Math.hypot(...p)).toBeGreaterThan(0.95);
+		for (let i = 0; i < pts.length; i++) for (let j = 0; j < i; j++) expect(Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1])).toBeGreaterThan(0.1);
+	});
+});

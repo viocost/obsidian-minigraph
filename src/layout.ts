@@ -41,6 +41,9 @@ export function cap(d: Vec3, n: number, i: number, max: number): Vec3 {
 	return [0, 1, 2].map((k) => d[k] * Math.cos(th) + (u[k] * Math.cos(ph) + v[k] * Math.sin(ph)) * Math.sin(th)) as Vec3;
 }
 
+/** Up to this many orphans are drawn with their names. */
+export const MAX_NAMED_ORPHANS = 12;
+
 const DIR: Record<string, Vec3> = { out: [1, 0, 0], back: [-1, 0, 0], mutual: [0, -1, 0] };
 
 export function computeLayout(nodes: Iterable<LayoutInput>, depth: 1 | 2, lay: Lay): Map<string, Target> {
@@ -92,6 +95,20 @@ export function computeLayout(nodes: Iterable<LayoutInput>, depth: 1 | 2, lay: L
 			t(n).t3 = cap(pd, k, i, Math.min(0.7, 0.18 + 0.09 * k)).map((x) => x * 1.02) as Vec3;
 		});
 	}
+
+	// Orphans have no parent to sit next to: they form an outer ring (2D) or shell (3D).
+	const orphans = all.filter((n) => n.rel === "orphan");
+	orphans.forEach((n, i) => {
+		if (orphans.length > MAX_NAMED_ORPHANS) t(n).ang = ((i + 0.5) / orphans.length) * 2 * Math.PI - Math.PI / 2;
+		else {
+			// Few enough to be named: keep to the top and bottom, clear of the names at the sides.
+			const top = Math.ceil(orphans.length / 2);
+			const [k, count, from] = i < top ? [i, top, -150] : [i - top, orphans.length - top, 30];
+			t(n).ang = ((from + ((k + 0.5) / count) * 120) * Math.PI) / 180;
+		}
+		t(n).r = 1.16 + (orphans.length > 20 ? (i % 2 ? 0.07 : -0.07) : 0);
+		t(n).t3 = cap([0, 0, 1], orphans.length, i, Math.PI * 0.95).map((x) => x * 1.15) as Vec3;
+	});
 
 	for (const n of all) {
 		const tn = t(n);

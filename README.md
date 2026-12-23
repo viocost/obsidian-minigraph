@@ -12,8 +12,9 @@ A small local graph for Obsidian's sidebar. It shows the active note in the cent
 - Drag to pan (2D) or orbit (3D). Right-drag, or Shift-drag from empty space, pans in both. Right-click without dragging opens the file menu. Scroll to zoom toward the cursor, with inertia. Double-click empty space to reset the view.
 - **Shift-drag from a node** to link it. Drop on another note to add a link to the dragged note under that note's `# Backlinks` heading (created if missing). Drop on empty space and type a name: an existing note gets the link, otherwise a new note is created with it. Escape or clicking elsewhere cancels.
 - **Follow** mode re-centres on whatever note you open. **Pin** keeps the current centre. Back and forward buttons step through the centres you visited.
+- **Orphans** button: shows notes with no links to or from other notes as an outer ring, and lists them below the graph. Shift-drag to connect one. Daily notes are included unless their filter is off.
 - Filters: Outgoing, Backlinks, Unresolved, Daily notes, Attachments, Links between neighbours, All labels.
-- Below the graph, text lists of outgoing links and backlinks. These list every link, even when a hub note has more neighbours than the graph draws.
+- Below the graph, text lists of outgoing links and backlinks. The lists take up to a fifth of the pane and scroll; drag the bar above them to resize, double-click it to reset. They list every link, even when a hub note has more neighbours than the graph draws.
 - Colours come from the theme (`--color-purple`, `--color-cyan`, `--color-orange`, `--text-*`), so light themes and custom themes work.
 
 ## Installation
@@ -28,7 +29,7 @@ Defaults for new panes (view, depth, layout, spin and its speed in degrees per s
 
 ## Privacy
 
-Mini Graph draws from your vault's link index, which Obsidian already keeps. It makes no network requests and collects no data. It changes your vault only when you ask it to: Shift-dragging a link adds a backlink to a note or creates one, and clicking a note that doesn't exist yet creates it. Its only stored data is its settings and per-pane state, which Obsidian keeps inside your vault.
+Mini Graph draws from your vault's link index and list of notes, which Obsidian already keeps. It makes no network requests and collects no data. It changes your vault only when you ask it to: Shift-dragging a link adds a backlink to a note or creates one, and clicking a note that doesn't exist yet creates it. Its only stored data is its settings and per-pane state, which Obsidian keeps inside your vault.
 
 ## Commands
 

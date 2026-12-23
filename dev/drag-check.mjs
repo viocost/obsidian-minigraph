@@ -58,5 +58,43 @@ for (let i = 0; i < cases.length; i += 4) {
 		}),
 	);
 }
+
+{
+	const page = await browser.newPage({ viewport: { width: 380, height: 700 } });
+	await page.goto(url);
+	await page.waitForTimeout(300);
+	const size = () =>
+		page.evaluate(() => {
+			const l = document.getElementById("list");
+			const p = document.querySelector(".pane");
+			const inner = p.clientHeight - parseFloat(getComputedStyle(p).paddingTop) - parseFloat(getComputedStyle(p).paddingBottom);
+			l.scrollTop = 30;
+			return { list: l.offsetHeight, graph: document.getElementById("graph").offsetHeight, inner, scrolled: l.scrollTop, fits: p.scrollHeight <= p.clientHeight };
+		});
+	const pull = async (dy) => {
+		const b = await page.locator("#handle").boundingBox();
+		await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + dy, { steps: 8 });
+		await page.mouse.up();
+		return size();
+	};
+	const check = (name, pass, r) => {
+		if (!pass) failed++;
+		console.log(pass ? "ok  " : "FAIL", name, pass ? "" : JSON.stringify(r));
+	};
+	const start = await size();
+	check("list: at most a fifth by default, and scrolls", start.list <= start.inner / 5 + 1 && start.scrolled > 0, start);
+	const up = await pull(-80);
+	check("list: dragging the bar up grows it by that much", Math.abs(up.list - start.list - 80) <= 2 && up.fits, up);
+	const far = await pull(-600);
+	check("list: always leaves room for the graph", far.graph >= 119 && far.fits, far);
+	const down = await pull(600);
+	check("list: never collapses, still scrolls", Math.abs(down.list - 48) <= 1 && down.scrolled > 0, down);
+	await page.locator("#handle").dblclick();
+	const reset = await size();
+	check("list: double-click resets", reset.list === start.list, reset);
+	await page.close();
+}
 await browser.close();
 process.exit(failed ? 1 : 0);

@@ -1,4 +1,4 @@
-export type Rel = "center" | "out" | "back" | "mutual" | "far";
+export type Rel = "center" | "out" | "back" | "mutual" | "far" | "orphan";
 export type EdgeKind = "out" | "back" | "mutual" | "side";
 export type LinkMap = Record<string, Record<string, number>>;
 
@@ -56,8 +56,11 @@ export interface Graph {
 	edges: GEdge[];
 	hiddenL1: number;
 	hiddenL2: number;
+	hiddenOrphans: number;
 	outgoing: ListItem[];
 	backlinks: ListItem[];
+	/** Every orphan in the vault, or null when they are not shown. */
+	orphans: ListItem[] | null;
 }
 
 export interface BuildOptions {
@@ -68,6 +71,8 @@ export interface BuildOptions {
 	maxL2: number;
 	isDaily?: (id: string) => boolean;
 	exists?: (id: string) => boolean;
+	/** All notes in the vault; when given, the ones without links to other notes are added as orphans. */
+	orphansFrom?: string[];
 }
 
 const keys = (m: Record<string, number> | undefined): string[] => (m ? Object.keys(m) : []);
@@ -115,6 +120,13 @@ export class LinkIndex {
 	backs(id: string): string[] {
 		const s = this.backIndex.get(id);
 		return s ? [...s].filter((t) => t !== id) : [];
+	}
+
+	/** No links to or from another note. Links to attachments and to notes that don't exist don't count. */
+	isOrphan(id: string): boolean {
+		for (const dst in this.resolved[id]) if (dst !== id && !isAttachmentPath(dst)) return false;
+		for (const src of this.backIndex.get(id) ?? []) if (src !== id) return false;
+		return true;
 	}
 
 	degree(id: string): number {
@@ -223,6 +235,17 @@ export function buildGraph(index: LinkIndex, o: BuildOptions): Graph {
 		hiddenL2 = skipped.size;
 	}
 
+	let orphans: ListItem[] | null = null;
+	let hiddenOrphans = 0;
+	if (o.orphansFrom) {
+		const all = o.orphansFrom.filter((id) => index.isOrphan(id) && visible(id)).sort(byName).map((id) => mk(id, 2, "orphan"));
+		orphans = all.map(item);
+		const undrawn = all.filter((n) => !nodes.has(n.id));
+		const drawn = undrawn.slice(0, Math.max(0, o.maxL2));
+		for (const n of drawn) nodes.set(n.id, n);
+		hiddenOrphans = undrawn.length - drawn.length;
+	}
+
 	const edges: GEdge[] = [];
 	const byKey = new Map<string, GEdge>();
 	for (const a of nodes.keys()) {
@@ -250,5 +273,5 @@ export function buildGraph(index: LinkIndex, o: BuildOptions): Graph {
 		return A.lvl !== B.lvl || f.side;
 	});
 
-	return { center: c, nodes, edges: kept, hiddenL1, hiddenL2, outgoing, backlinks };
+	return { center: c, nodes, edges: kept, hiddenL1, hiddenL2, hiddenOrphans, outgoing, backlinks, orphans };
 }

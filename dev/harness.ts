@@ -1,7 +1,8 @@
 import { DEFAULT_FILTERS, LinkIndex, buildGraph, makeDailyMatcher, type Filters } from "../src/graph";
 import { GraphRenderer, type Mode } from "../src/renderer";
+import { listResizer } from "../src/resize";
 import type { Lay } from "../src/layout";
-import { exists, resolved, unresolved } from "./fake-vault";
+import { exists, notes, resolved, unresolved } from "./fake-vault";
 
 const q = new URLSearchParams(location.search);
 if (q.get("theme") === "light") document.body.className = "theme-light";
@@ -31,7 +32,7 @@ const r = new GraphRenderer(
 
 function go(id: string) {
 	center = id;
-	r.setGraph(buildGraph(index, { center, depth: r.S.depth, filters, maxL1: 40, maxL2: 45, isDaily, exists }));
+	r.setGraph(buildGraph(index, { center, depth: r.S.depth, filters, maxL1: 40, maxL2: 45, isDaily, exists, orphansFrom: q.get("orphans") === "1" ? notes : undefined }));
 	const g = r.graph!;
 	const list = document.getElementById("list")!;
 	list.replaceChildren();
@@ -69,6 +70,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-act]")) {
 	};
 }
 
+listResizer(document.querySelector<HTMLElement>(".pane")!, host, document.getElementById("handle")!, document.getElementById("list")!, () => {});
 go(center);
 const hover = q.get("hover");
 if (hover) r.setListHover(hover);

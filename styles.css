@@ -12,6 +12,7 @@
 	--mg-back: var(--color-cyan, #4fc1b0);
 	--mg-mutual: var(--color-orange, #f2b566);
 	--mg-far: var(--text-faint, #8d8d8d);
+	--mg-orphan: var(--color-pink, #e879a6);
 	--mg-side: var(--text-faint, #5c5c5c);
 	--mg-center: var(--text-normal, #f4f2ff);
 	--mg-ring: var(--text-normal, #ffffff);
@@ -104,7 +105,7 @@
 .mg-graph {
 	position: relative;
 	flex: 1 1 auto;
-	min-height: 220px;
+	min-height: 120px;
 	border-radius: var(--radius-m, 6px);
 	border: 1px solid var(--background-modifier-border);
 	overflow: hidden;
@@ -214,6 +215,10 @@
 	background: var(--mg-far);
 }
 
+.mg-dot-orphan {
+	background: var(--mg-orphan);
+}
+
 .mg-dot-unresolved {
 	border: 1px dashed var(--mg-unresolved);
 }
@@ -291,11 +296,47 @@
 	font: inherit;
 }
 
+.mg-list-handle {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 10px;
+	margin: -4px 0;
+	cursor: row-resize;
+	touch-action: none;
+}
+
+.mg-list-handle::before {
+	content: "";
+	width: 36px;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--background-modifier-border);
+	transition: background 0.12s;
+}
+
+.mg-list-handle:hover::before,
+.mg-list-handle:focus-visible::before,
+.mg-list-handle.is-dragging::before {
+	background: var(--interactive-accent);
+}
+
+.mg-list-handle:focus {
+	outline: none;
+}
+
 .mg-list {
 	flex: 0 1 auto;
-	max-height: 40%;
+	box-sizing: border-box;
+	min-height: 0;
+	max-height: 20%;
 	overflow-y: auto;
 	font-size: var(--font-ui-small, 13px);
+}
+
+.mg-list.is-resized {
+	max-height: none;
 }
 
 .mg-list-section + .mg-list-section {

@@ -23,6 +23,12 @@ const spec: Record<string, string[]> = {
 	"requestAnimationFrame.md": [],
 	"Dataview.md": [],
 	"Design/Mockup.png": [],
+	"Quotes.md": [],
+	"Ideas/Sourdough.md": ["Design/Mockup.png"],
+	"Garden plan.md": ["Someday"],
+	"2026-11-30.md": [],
+	"Packing list.md": [],
+	"Old draft.md": [],
 };
 
 const files = new Set(Object.keys(spec));
@@ -35,3 +41,4 @@ for (const [src, targets] of Object.entries(spec)) {
 	for (const t of targets) (files.has(t) ? resolved : unresolved)[src][t] = 1;
 }
 export const exists = (id: string) => files.has(id);
+export const notes = [...files].filter((id) => id.endsWith(".md"));

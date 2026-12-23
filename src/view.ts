@@ -3,6 +3,7 @@ import { basename, buildGraph, folderOf, type Filters, type GNode, type Graph, t
 import { insertBacklink, newNoteContent, sanitizeName, uniqueNotePath } from "./backlinks";
 import type { Lay } from "./layout";
 import { GraphRenderer, type Mode } from "./renderer";
+import { listResizer, type ListResizer } from "./resize";
 import { FILTER_LABELS } from "./settings";
 import type MiniGraphPlugin from "./main";
 
@@ -17,7 +18,12 @@ interface PersistedState {
 	spin?: boolean;
 	center?: string;
 	filtersOpen?: boolean;
+	orphans?: boolean;
+	listShare?: number | null;
 }
+
+/** Most orphan rows listed, so a large vault stays responsive. */
+const MAX_ORPHAN_ROWS = 200;
 
 type Seg<T> = { el: HTMLElement; set: (v: T) => void };
 
@@ -30,6 +36,9 @@ export class MiniGraphView extends ItemView {
 	private spin: boolean;
 	private pinned = false;
 	private filtersOpen = false;
+	private orphans = false;
+	private listShare: number | null = null;
+	private listCenter = "";
 	private center = "";
 	private past: string[] = [];
 	private future: string[] = [];
@@ -37,6 +46,8 @@ export class MiniGraphView extends ItemView {
 
 	private graphEl!: HTMLElement;
 	private listEl!: HTMLElement;
+	private listHandle!: HTMLElement;
+	private listResizer!: ListResizer;
 	private filtersEl!: HTMLElement;
 	private emptyEl!: HTMLElement;
 	private moreEl!: HTMLElement;
@@ -48,6 +59,8 @@ export class MiniGraphView extends ItemView {
 	private backBtn!: HTMLElement;
 	private fwdBtn!: HTMLElement;
 	private filterBtn!: HTMLElement;
+	private orphanBtn!: HTMLElement;
+	private orphanLegend!: HTMLElement;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: MiniGraphPlugin) {
 		super(leaf);
@@ -80,6 +93,8 @@ export class MiniGraphView extends ItemView {
 			pinned: this.pinned,
 			spin: this.spin,
 			filtersOpen: this.filtersOpen,
+			orphans: this.orphans,
+			listShare: this.listShare,
 		};
 		if (this.pinned && this.center) st.center = this.center;
 		return { ...super.getState(), ...st };
@@ -94,6 +109,8 @@ export class MiniGraphView extends ItemView {
 		if (typeof st.pinned === "boolean") this.pinned = st.pinned;
 		if (typeof st.spin === "boolean") this.spin = st.spin;
 		if (typeof st.filtersOpen === "boolean") this.filtersOpen = st.filtersOpen;
+		if (typeof st.orphans === "boolean") this.orphans = st.orphans;
+		if (st.listShare === null || (typeof st.listShare === "number" && st.listShare > 0 && st.listShare <= 1)) this.listShare = st.listShare;
 		if (this.pinned && st.center) this.center = st.center;
 		await super.setState(state, result);
 		if (this.renderer) {
@@ -113,6 +130,7 @@ export class MiniGraphView extends ItemView {
 		this.segMode = this.seg(bar, [["2d", "2D"], ["3d", "3D"]], "View", (v) => this.setMode(v));
 		this.segDepth = this.seg(bar, [[1, "1"], [2, "2"]], "Depth", (v) => this.setDepth(v));
 		this.segLay = this.seg(bar, [["split", "Split"], ["ring", "Ring"]], "Layout", (v) => this.setLay(v));
+		this.orphanBtn = this.iconBtn(bar, "unlink", "", () => this.toggleOrphans());
 		this.spinBtn = this.iconBtn(bar, "rotate-3d", "Spin", () => this.toggleSpin());
 		bar.createDiv("mg-spacer");
 		this.pinBtn = this.iconBtn(bar, "pin", "", () => this.togglePin());
@@ -158,12 +176,22 @@ export class MiniGraphView extends ItemView {
 			["mutual", "Both ways"],
 			["far", "2nd degree"],
 			["unresolved", "Not created"],
+			["orphan", "Orphan"],
 		]) {
 			const it = legend.createSpan("mg-legend-item");
 			it.createSpan(`mg-dot mg-dot-${cls}`);
 			it.createSpan({ text });
+			if (cls === "orphan") this.orphanLegend = it;
 		}
+		this.listHandle = root.createDiv({
+			cls: "mg-list-handle",
+			attr: { role: "separator", "aria-orientation": "horizontal", "aria-label": "Drag to resize the list, double-click to reset", tabindex: "0" },
+		});
 		this.listEl = root.createDiv("mg-list");
+		this.listResizer = listResizer(root, this.graphEl, this.listHandle, this.listEl, (share) => {
+			this.listShare = share;
+			this.app.workspace.requestSaveLayout();
+		});
 
 		this.registerEvent(this.app.workspace.on("file-open", (f) => this.onActiveFile(f)));
 		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.onActiveFile(this.app.workspace.getActiveFile())));
@@ -207,6 +235,7 @@ export class MiniGraphView extends ItemView {
 					maxL2: s.maxL2,
 					isDaily: this.plugin.isDaily,
 					exists: (id) => this.app.vault.getAbstractFileByPath(id) instanceof TFile,
+					orphansFrom: this.orphans ? this.app.vault.getMarkdownFiles().map((f) => f.path) : undefined,
 				})
 			: null;
 		r.setGraph(this.graph);
@@ -230,6 +259,12 @@ export class MiniGraphView extends ItemView {
 			if (f && f.path !== this.center) this.navigate(f.path);
 		}
 		this.syncControls();
+		this.app.workspace.requestSaveLayout();
+	}
+
+	private toggleOrphans() {
+		this.orphans = !this.orphans;
+		this.refresh();
 		this.app.workspace.requestSaveLayout();
 	}
 
@@ -450,20 +485,24 @@ export class MiniGraphView extends ItemView {
 		const more: string[] = [];
 		if (g?.hiddenL1) more.push(`+${g.hiddenL1} more neighbours`);
 		if (g?.hiddenL2) more.push(`+${g.hiddenL2} more 2nd degree`);
+		if (g?.hiddenOrphans) more.push(`+${g.hiddenOrphans} more orphans`);
 		this.moreEl.toggle(more.length > 0);
 		this.moreEl.setText(more.join(" · "));
-		this.moreEl.title = more.length ? "Not drawn to keep the graph readable; all direct links are listed below." : "";
+		this.moreEl.title = more.length ? "Not drawn to keep the graph readable; direct links and orphans are listed below." : "";
 	}
 
 	private renderList() {
 		const el = this.listEl;
+		// Refreshes happen while you edit: keep the scroll position unless the centre changed.
+		const scroll = this.listCenter === this.center ? el.scrollTop : 0;
+		this.listCenter = this.center;
 		el.empty();
 		const g = this.graph;
 		el.toggle(this.plugin.settings.showList && !!g);
 		if (!g) return;
-		const section = (title: string, items: ListItem[]) => {
+		const section = (title: string, items: ListItem[], total = items.length) => {
 			const sec = el.createDiv("mg-list-section");
-			sec.createDiv({ cls: "mg-list-title", text: `${title} (${items.length})` });
+			sec.createDiv({ cls: "mg-list-title", text: `${title} (${total})` });
 			if (!items.length) sec.createDiv({ cls: "mg-list-none", text: "None" });
 			for (const it of items) {
 				const row = sec.createDiv("mg-row");
@@ -493,8 +532,14 @@ export class MiniGraphView extends ItemView {
 				});
 			}
 		};
+		if (g.orphans) {
+			section("Orphans", g.orphans.slice(0, MAX_ORPHAN_ROWS), g.orphans.length);
+			const rest = g.orphans.length - MAX_ORPHAN_ROWS;
+			if (rest > 0) el.lastElementChild?.createDiv({ cls: "mg-list-none", text: `+${rest} more` });
+		}
 		section("Outgoing links", g.outgoing);
 		section("Backlinks", g.backlinks);
+		el.scrollTop = scroll;
 	}
 
 	private syncControls() {
@@ -505,6 +550,9 @@ export class MiniGraphView extends ItemView {
 		const rm = this.renderer.reducedMotion;
 		this.spinBtn.toggle(this.mode === "3d" && !rm);
 		this.spinBtn.toggleClass("is-active", this.spin);
+		this.orphanBtn.setAttr("aria-label", this.orphans ? "Hide orphans" : "Show orphans: notes with no links to other notes");
+		this.orphanBtn.toggleClass("is-active", this.orphans);
+		this.orphanLegend.toggle(this.orphans);
 		setIcon(this.pinBtn, this.pinned ? "pin" : "locate-fixed");
 		this.pinBtn.setAttr("aria-label", this.pinned ? "Pinned: click to follow the active note" : "Following the active note: click to pin");
 		this.pinBtn.toggleClass("is-active", this.pinned);
@@ -515,7 +563,10 @@ export class MiniGraphView extends ItemView {
 		this.filtersEl.querySelectorAll("input").forEach((cb) => {
 			cb.checked = this.filters[cb.dataset.key as keyof Filters];
 		});
-		this.listEl?.toggle(this.plugin.settings.showList && !!this.graph);
+		const showList = this.plugin.settings.showList && !!this.graph;
+		this.listEl.toggle(showList);
+		this.listHandle.toggle(showList);
+		this.listResizer.set(this.listShare);
 	}
 
 	private iconBtn(parent: HTMLElement, icon: string, label: string, onClick: () => void): HTMLElement {
